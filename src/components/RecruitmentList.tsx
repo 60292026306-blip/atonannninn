@@ -7,7 +7,7 @@ import FilterBar from './FilterBar'
 import RecruitmentCard from './RecruitmentCard'
 
 export default function RecruitmentList({ autoFocus }: { autoFocus?: boolean }) {
-  const { recruitments, organizedIds, joinedIds } = useAppStore()
+  const { recruitments, organizedIds, joinedIds, loading, loadError, refresh } = useAppStore()
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
   const list = useMemo(() => applyFilters(recruitments, filters), [recruitments, filters])
 
@@ -15,6 +15,19 @@ export default function RecruitmentList({ autoFocus }: { autoFocus?: boolean }) 
     <div className="space-y-4">
       <FilterBar value={filters} onChange={setFilters} autoFocus={autoFocus} />
 
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-clay-soft px-3 py-2 text-sm text-clay">
+          <span className="font-bold">{loadError}</span>
+          <button type="button" onClick={() => void refresh()} className="rounded-full border border-clay px-3 py-1 font-bold">
+            再読み込み
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <p className="py-8 text-center text-muted" aria-live="polite">募集を読み込み中…</p>
+      ) : (
+      <>
       <p className="text-sm text-muted" aria-live="polite">
         <span className="font-num text-lg font-bold text-pitch">{list.length}</span> 件の募集
       </p>
@@ -43,6 +56,8 @@ export default function RecruitmentList({ autoFocus }: { autoFocus?: boolean }) 
             </li>
           ))}
         </ul>
+      )}
+      </>
       )}
     </div>
   )

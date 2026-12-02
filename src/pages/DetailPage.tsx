@@ -11,10 +11,13 @@ import { LevelTag, SportTag, StatusTag } from '../components/Tags'
 
 export default function DetailPage() {
   const { id = '' } = useParams()
-  const { recruitments, profile, setProfile, join, cancel, organizedIds, joinedIds } = useAppStore()
+  const { recruitments, loading, profile, setProfile, join, cancel, cancelRecruitment } = useAppStore()
   const r = recruitments.find((x) => x.id === id)
   const [nameInput, setNameInput] = useState('')
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  if (!r && loading) return <p className="py-10 text-center text-muted">読み込み中…</p>
 
   if (!r) {
     return (
@@ -28,40 +31,50 @@ export default function DetailPage() {
 
   const status = displayStatus(r)
   const sport = getSport(r.sportId)
-  const isOrganizer = organizedIds.includes(r.id)
-  const isJoined = joinedIds.includes(r.id)
+  const isOrganizer = !!r.isOrganizer
+  const isJoined = !!r.isJoined
   const needsName = !profile.name.trim()
 
-  const handleJoin = () => {
+  const handleJoin = async () => {
     let asName: string | undefined
     if (needsName) {
       asName = nameInput.trim()
       if (!asName) return setNotice({ tone: 'error', text: '表示名を入れてから参加してください。' })
-      setProfile({ ...profile, name: asName })
     }
-    const before = r.currentParticipants
-    const res = join(r.id, asName)
+    setBusy(true)
+    const res = await join(r.id, asName)
+    setBusy(false)
     if (!res.ok) return setNotice({ tone: 'error', text: res.message })
-    const after = before + 1
-    setNotice({
-      tone: 'ok',
-      text:
-        after >= r.capacity
-          ? '参加しました。これで満員です。'
-          : after === r.minParticipants
-            ? '参加しました。あなたの参加でマッチング成立です！'
-            : '参加しました。',
-    })
+    if (asName) void setProfile({ ...profile, name: asName })
+    // 直前に他の人が参加していることもあるので、サーバーが返した最新の人数で判定する
+    const after = res.recruitment?.currentParticipants ?? r.currentParticipants + 1
+    setNotice({ tone: 'ok', text: joinMessage(after, r.minParticipants, r.capacity) })
   }
 
-  const handleCancel = () => {
-    const res = cancel(r.id)
+  const handleCancel = async () => {
+    setBusy(true)
+    const res = await cancel(r.id)
+    setBusy(false)
     setNotice(res.ok ? { tone: 'ok', text: '参加をキャンセルしました。' } : { tone: 'error', text: res.message })
+  }
+
+  const handleStop = async () => {
+    if (!window.confirm('この募集を中止します。参加者の画面にも「中止」と表示されます。よろしいですか？')) return
+    setBusy(true)
+    const res = await cancelRecruitment(r.id)
+    setBusy(false)
+    setNotice(res.ok ? { tone: 'ok', text: '募集を中止しました。' } : { tone: 'error', text: res.message })
   }
 
   return (
     <article className="mx-auto max-w-2xl space-y-4">
       <Link to="/" className="text-sm font-bold text-court">← 一覧に戻る</Link>
+
+      {r.isSample && (
+        <p className="rounded-xl border border-dashed border-pitch/40 bg-paper px-3 py-2 text-sm">
+          <strong>動作確認用のサンプル募集です。</strong>実際には開催されません。参加ボタンは試しに押してかまいません。
+        </p>
+      )}
 
       {/* S5 成立表示 */}
       {status === 'matched' && (
@@ -116,11 +129,24 @@ export default function DetailPage() {
           )}
 
           {isOrganizer ? (
-            <p className="rounded-lg bg-chalk px-3 py-2 text-sm">あなたが主催している募集です（主催者は参加キャンセルできません）。</p>
+            <>
+              <p className="rounded-lg bg-chalk px-3 py-2 text-sm">あなたが主催している募集です。</p>
+              {status !== 'cancelled' && status !== 'finished' && (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  disabled={busy}
+                  className="w-full rounded-full border-2 border-clay px-5 py-3 font-bold text-clay hover:bg-clay-soft disabled:opacity-50"
+                >
+                  この募集を中止する
+                </button>
+              )}
+            </>
           ) : isJoined ? (
             <button
               type="button"
               onClick={handleCancel}
+              disabled={busy}
               className="w-full rounded-full border-2 border-pitch px-5 py-3 font-bold hover:bg-chalk"
             >
               参加をキャンセルする
@@ -144,9 +170,10 @@ export default function DetailPage() {
               <button
                 type="button"
                 onClick={handleJoin}
-                className="w-full rounded-full bg-court px-5 py-3 font-bold text-white hover:brightness-110"
+                disabled={busy}
+                className="w-full rounded-full bg-court px-5 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60"
               >
-                参加する
+                {busy ? '送信中…' : '参加する'}
               </button>
             </>
           ) : (
@@ -189,12 +216,54 @@ export default function DetailPage() {
               <span className="mr-1 font-num font-bold text-muted">{i + 1}</span>
               {n}
               {i === 0 && <span className="ml-1 text-xs font-bold text-court">主催</span>}
-              {n === profile.name && i !== 0 && <span className="ml-1 text-xs font-bold text-court">あなた</span>}
+              {isJoined && n === profile.name && i !== 0 && <span className="ml-1 text-xs font-bold text-court">あなた</span>}
             </li>
           ))}
         </ol>
       </section>
+
+      {!isOrganizer && <ReportBox id={r.id} />}
     </article>
+  )
+}
+
+function joinMessage(after: number, min: number, capacity: number) {
+  if (after >= capacity) return '参加しました。これで満員です。'
+  if (after === min) return '参加しました。あなたの参加でマッチング成立です！'
+  return '参加しました。'
+}
+
+const REASONS = ['連絡先が書かれている', '不適切な内容', '危険な場所・時間', 'その他']
+
+/** 通報（3件集まると自動で非表示になる） */
+function ReportBox({ id }: { id: string }) {
+  const { report } = useAppStore()
+  const [reason, setReason] = useState(REASONS[0])
+  const [done, setDone] = useState<string | null>(null)
+
+  const send = async () => {
+    const res = await report(id, reason)
+    setDone(res.ok ? '通報を受け付けました。ご協力ありがとうございます。' : res.message)
+  }
+
+  return (
+    <details className="text-sm text-muted">
+      <summary className="cursor-pointer">この募集を通報する</summary>
+      {done ? (
+        <p role="status" className="mt-2 font-bold">{done}</p>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="report-reason">通報の理由</label>
+          <select id="report-reason" className="field w-auto" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {REASONS.map((x) => <option key={x}>{x}</option>)}
+          </select>
+          <button type="button" onClick={send} className="rounded-full border border-clay px-4 py-1.5 font-bold text-clay">
+            通報する
+          </button>
+          <p className="w-full text-xs">複数の人から通報があった募集は自動的に非表示になります。</p>
+        </div>
+      )}
+    </details>
   )
 }
 

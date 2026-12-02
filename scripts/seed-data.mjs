@@ -1,12 +1,6 @@
-// src/data/sampleRecruitments.ts
-// サンプル募集。表示名はすべて架空のニックネームで、実在の個人名・連絡先は含まない。
-import type { Recruitment } from '../types'
-import { addDays } from '../lib/date'
-import { judgeStatus } from '../lib/status'
-
-type Seed = Omit<Recruitment, 'date' | 'currentParticipants' | 'status'> & { daysFromToday: number }
-
-const SEEDS: Seed[] = [
+// scripts/seed-data.mjs — 動作確認用サンプル募集。表示名はすべて架空のニックネームで、実在の個人名・連絡先は含まない。
+// daysFromToday は「シードを入れた日」からの日数。
+export const SEEDS = [
   {
     id: 'sample-01', title: '朝のテニスしませんか', sportId: 'tennis', daysFromToday: 2,
     startTime: '10:00', endTime: '12:00', prefecture: '宮崎県', city: '宮崎市', place: '市民の森公園 テニスコート',
@@ -78,13 +72,3 @@ const SEEDS: Seed[] = [
     participantNames: ['いつき', 'こはる'],
   },
 ]
-
-/** 起動日を基準に「今日以降」の日付でサンプルを生成する */
-export function createSampleRecruitments(base = new Date()): Recruitment[] {
-  return SEEDS.map(({ daysFromToday, ...s }) => ({
-    ...s,
-    date: addDays(base, daysFromToday),
-    currentParticipants: s.participantNames.length,
-    status: judgeStatus(s.participantNames.length, s.minParticipants, s.capacity),
-  })).sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime))
-}

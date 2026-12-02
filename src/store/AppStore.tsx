@@ -1,141 +1,146 @@
-// src/store/AppStore.tsx — 募集データ・利用者情報の状態と操作（localStorage に保存）
+// src/store/AppStore.tsx — 募集データ（共有DB）と利用者情報（端末内）の状態と操作
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Profile, Recruitment } from '../types'
-import { createSampleRecruitments } from '../data/sampleRecruitments'
-import { has, load, save } from '../lib/storage'
-import { canJoin, judgeStatus } from '../lib/status'
+import type { Level, Profile, Recruitment } from '../types'
+import { load, save } from '../lib/storage'
+import { api, ApiError } from '../lib/api'
+import type { RecruitmentInput } from '../lib/validate'
 
-export type NewRecruitment = Omit<Recruitment, 'id' | 'currentParticipants' | 'status' | 'participantNames' | 'organizerName'>
+export type NewRecruitment = Omit<RecruitmentInput, 'level'> & { level: Level }
 
-type Result = { ok: true } | { ok: false; message: string }
+type Result = { ok: true; recruitment?: Recruitment } | { ok: false; message: string }
+type CreateResult = { ok: true; recruitment: Recruitment } | { ok: false; message: string }
 
 interface AppState {
   recruitments: Recruitment[]
+  loading: boolean
+  loadError: string | null
+  refresh: () => Promise<void>
   profile: Profile
   organizedIds: string[]
   joinedIds: string[]
-  setProfile: (p: Profile) => void
-  join: (id: string, asName?: string) => Result
-  cancel: (id: string) => Result
-  create: (input: NewRecruitment, organizer?: string) => Recruitment
-  resetDemo: () => void
+  setProfile: (p: Profile) => Promise<Result>
+  join: (id: string, asName?: string) => Promise<Result>
+  cancel: (id: string) => Promise<Result>
+  cancelRecruitment: (id: string) => Promise<Result>
+  report: (id: string, reason: string) => Promise<Result>
+  create: (input: NewRecruitment, organizer?: string) => Promise<CreateResult>
 }
 
 const Ctx = createContext<AppState | null>(null)
 
 const EMPTY_PROFILE: Profile = { name: '', favoriteSportId: '', level: '' }
+const POLL_MS = 20_000
 
-function initialRecruitments(): Recruitment[] {
-  if (has('recruitments')) return load<Recruitment[]>('recruitments', [])
-  return createSampleRecruitments()
-}
-
-const withCount = (r: Recruitment, names: string[]): Recruitment => ({
-  ...r,
-  participantNames: names,
-  currentParticipants: names.length,
-  status: r.status === 'cancelled' ? 'cancelled' : judgeStatus(names.length, r.minParticipants, r.capacity),
-})
+const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : 'エラーが起きました。もう一度お試しください。')
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
-  const [recruitments, setRecruitments] = useState<Recruitment[]>(initialRecruitments)
+  const [recruitments, setRecruitments] = useState<Recruitment[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [profile, setProfileState] = useState<Profile>(() => load('profile', EMPTY_PROFILE))
-  const [organizedIds, setOrganizedIds] = useState<string[]>(() => load('organizedIds', []))
-  const [joinedIds, setJoinedIds] = useState<string[]>(() => load('joinedIds', []))
 
-  useEffect(() => { save('recruitments', recruitments) }, [recruitments])
   useEffect(() => { save('profile', profile) }, [profile])
-  useEffect(() => { save('organizedIds', organizedIds) }, [organizedIds])
-  useEffect(() => { save('joinedIds', joinedIds) }, [joinedIds])
 
-  // 表示名を変えたら、自分が主催・参加している募集の名前もそろえる
+  const refresh = useCallback(async () => {
+    try {
+      setRecruitments(await api.list())
+      setLoadError(null)
+    } catch (e) {
+      setLoadError(messageOf(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  // 最初に読み込み、画面が見えている間は定期的に最新にする（他の人の参加を反映）
+  useEffect(() => {
+    void refresh()
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh()
+    }, POLL_MS)
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [refresh])
+
+  const upsert = (rec: Recruitment) =>
+    setRecruitments((list) => (list.some((r) => r.id === rec.id) ? list.map((r) => (r.id === rec.id ? rec : r)) : [rec, ...list]))
+
+  const organizedIds = useMemo(() => recruitments.filter((r) => r.isOrganizer).map((r) => r.id), [recruitments])
+  const joinedIds = useMemo(() => recruitments.filter((r) => r.isJoined).map((r) => r.id), [recruitments])
+
+  // 表示名を変えたら、自分が主催・参加している募集の名前もサーバー側でそろえる
   const setProfile = useCallback(
-    (next: Profile) => {
-      const oldName = profile.name
+    async (next: Profile): Promise<Result> => {
       const newName = next.name.trim()
+      const renamed = !!profile.name && profile.name !== newName
+      if (renamed && newName && recruitments.some((r) => r.isOrganizer || r.isJoined)) {
+        try {
+          await api.rename(newName)
+        } catch (e) {
+          return { ok: false, message: messageOf(e) }
+        }
+      }
       setProfileState({ ...next, name: newName })
-      if (!oldName || oldName === newName) return
-      const mine = new Set([...organizedIds, ...joinedIds])
-      setRecruitments((list) =>
-        list.map((r) =>
-          mine.has(r.id)
-            ? {
-                ...r,
-                organizerName: organizedIds.includes(r.id) ? newName : r.organizerName,
-                participantNames: r.participantNames.map((n) => (n === oldName ? newName : n)),
-              }
-            : r,
-        ),
-      )
+      if (renamed) void refresh()
+      return { ok: true }
     },
-    [profile.name, organizedIds, joinedIds],
+    [profile.name, recruitments, refresh],
   )
+
+  const run = useCallback(async (fn: () => Promise<Recruitment>): Promise<Result> => {
+    try {
+      const rec = await fn()
+      upsert(rec)
+      return { ok: true, recruitment: rec }
+    } catch (e) {
+      void refresh() // 他の人の操作で状態が変わっている可能性があるので取り直す
+      return { ok: false, message: messageOf(e) }
+    }
+  }, [refresh])
 
   const join = useCallback(
-    (id: string, asName?: string): Result => {
+    (id: string, asName?: string) => {
       const name = (asName ?? profile.name).trim()
-      if (!name) return { ok: false, message: '参加するには表示名を入れてください。' }
-      const r = recruitments.find((x) => x.id === id)
-      if (!r) return { ok: false, message: '募集が見つかりません。' }
-      if (!canJoin(r)) return { ok: false, message: 'この募集は満員または受付終了のため参加できません。' }
-      if (joinedIds.includes(id) || organizedIds.includes(id))
-        return { ok: false, message: 'すでに参加しています。' }
-      if (r.participantNames.includes(name))
-        return { ok: false, message: `「${name}」という名前の参加者がすでにいます。マイページで表示名を変えてください。` }
-      setRecruitments((list) => list.map((x) => (x.id === id ? withCount(x, [...x.participantNames, name]) : x)))
-      setJoinedIds((ids) => [...ids, id])
-      return { ok: true }
+      if (!name) return Promise.resolve<Result>({ ok: false, message: '参加するには表示名を入れてください。' })
+      return run(() => api.join(id, name))
     },
-    [profile.name, recruitments, joinedIds, organizedIds],
+    [profile.name, run],
   )
+  const cancel = useCallback((id: string) => run(() => api.leave(id)), [run])
+  const cancelRecruitment = useCallback((id: string) => run(() => api.cancel(id)), [run])
 
-  const cancel = useCallback(
-    (id: string): Result => {
-      if (organizedIds.includes(id)) return { ok: false, message: '主催者は参加をキャンセルできません。' }
-      if (!joinedIds.includes(id)) return { ok: false, message: 'この募集には参加していません。' }
-      const name = profile.name.trim()
-      setRecruitments((list) =>
-        list.map((x) => {
-          if (x.id !== id) return x
-          const idx = x.participantNames.lastIndexOf(name)
-          const names = idx >= 0 ? x.participantNames.filter((_, i) => i !== idx) : x.participantNames
-          return withCount(x, names)
-        }),
-      )
-      setJoinedIds((ids) => ids.filter((x) => x !== id))
+  const report = useCallback(async (id: string, reason: string): Promise<Result> => {
+    try {
+      await api.report(id, reason)
       return { ok: true }
-    },
-    [profile.name, joinedIds, organizedIds],
-  )
+    } catch (e) {
+      return { ok: false, message: messageOf(e) }
+    }
+  }, [])
 
   const create = useCallback(
-    (input: NewRecruitment, organizer?: string): Recruitment => {
-      const name = (organizer ?? profile.name).trim()
-      const id = `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-      const rec: Recruitment = {
-        ...input,
-        id,
-        organizerName: name,
-        participantNames: [name],
-        currentParticipants: 1,
-        status: judgeStatus(1, input.minParticipants, input.capacity),
+    async (input: NewRecruitment, organizer?: string): Promise<CreateResult> => {
+      try {
+        const rec = await api.create({ ...input, organizerName: (organizer ?? profile.name).trim() })
+        upsert(rec)
+        return { ok: true, recruitment: rec }
+      } catch (e) {
+        return { ok: false, message: messageOf(e) }
       }
-      setRecruitments((list) => [rec, ...list]) // 新しい募集は一覧の先頭
-      setOrganizedIds((ids) => [id, ...ids])
-      return rec
     },
     [profile.name],
   )
 
-  const resetDemo = useCallback(() => {
-    setRecruitments(createSampleRecruitments())
-    setOrganizedIds([])
-    setJoinedIds([])
-  }, [])
-
   const value = useMemo(
-    () => ({ recruitments, profile, organizedIds, joinedIds, setProfile, join, cancel, create, resetDemo }),
-    [recruitments, profile, organizedIds, joinedIds, setProfile, join, cancel, create, resetDemo],
+    () => ({
+      recruitments, loading, loadError, refresh, profile, organizedIds, joinedIds,
+      setProfile, join, cancel, cancelRecruitment, report, create,
+    }),
+    [recruitments, loading, loadError, refresh, profile, organizedIds, joinedIds, setProfile, join, cancel, cancelRecruitment, report, create],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

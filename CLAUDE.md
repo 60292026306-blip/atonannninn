@@ -5,7 +5,9 @@
 
 ## 技術構成（変更しないこと）
 - React + TypeScript + Vite + Tailwind CSS
-- データ保存は localStorage のみ。サーバー、DB、ログイン認証、外部APIは使わない
+- 募集・参加データは Cloudflare D1（共有DB）に保存し、Pages Functions（functions/api）経由で読み書きする（2026-12-02 に localStorage のみから変更。端末内保存ではマッチングが成立しないため）
+- localStorage に置くのはプロフィールと端末ID（X-Client-Id）だけ。ログイン認証・外部API・GPS は使わない
+- 入力チェックは src/lib/validate.ts を画面とAPIで共有する。端末IDはAPIの応答に含めない
 - 表示はすべて日本語、スマホ優先レスポンシブ
 - デプロイ先は Cloudflare Pages（ビルド: npm run build、出力: dist）
 

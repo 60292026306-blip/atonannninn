@@ -5,6 +5,7 @@ import { useAppStore, type NewRecruitment } from '../store/AppStore'
 import { getSport, SPORTS } from '../data/sports'
 import { LEVELS, PREFECTURES } from '../data/master'
 import { todayISO } from '../lib/date'
+import { LIMITS, validateName, validateRecruitment } from '../lib/validate'
 import type { Level } from '../types'
 
 type Form = Omit<NewRecruitment, 'level'> & { level: Level | '' }
@@ -25,6 +26,7 @@ export default function CreatePage() {
   })
   const [name, setName] = useState(profile.name)
   const [errors, setErrors] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -33,18 +35,24 @@ export default function CreatePage() {
 
   const lateNight = form.startTime !== '' && form.startTime >= '21:00'
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const errs = validate(form, name)
+  const showErrors = (errs: string[]) => {
     setErrors(errs)
-    if (errs.length) {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-      return
-    }
-    if (name.trim() !== profile.name) setProfile({ ...profile, name: name.trim() })
-    // setProfile の反映前に create が走るため、主催者名はここで明示的に渡す
-    const rec = create({ ...form, level: form.level as Level }, name.trim())
-    navigate(`/r/${rec.id}`)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const errs = validateRecruitment(form, todayISO())
+    const nameErr = validateName(name)
+    if (nameErr) errs.push(nameErr)
+    if (errs.length) return showErrors(errs)
+    setBusy(true)
+    // 主催者名はここで明示的に渡す（表示名の保存より先に作成するため）
+    const res = await create({ ...form, level: form.level as Level }, name.trim())
+    setBusy(false)
+    if (!res.ok) return showErrors([res.message])
+    if (name.trim() !== profile.name) void setProfile({ ...profile, name: name.trim() })
+    navigate(`/r/${res.recruitment.id}`)
   }
 
   return (
@@ -78,7 +86,7 @@ export default function CreatePage() {
         </div>
         <div>
           <label className="label" htmlFor="title">タイトル</label>
-          <input id="title" className="field" maxLength={40} placeholder="例：日曜の朝テニスしませんか" value={form.title} onChange={(e) => set('title', e.target.value)} />
+          <input id="title" className="field" maxLength={LIMITS.title} placeholder="例：日曜の朝テニスしませんか" value={form.title} onChange={(e) => set('title', e.target.value)} />
         </div>
         <div>
           <span className="label">レベル</span>
@@ -149,12 +157,12 @@ export default function CreatePage() {
           </div>
           <div>
             <label className="label" htmlFor="city">市区町村</label>
-            <input id="city" className="field" placeholder="例：宮崎市" value={form.city} onChange={(e) => set('city', e.target.value)} />
+            <input id="city" className="field" maxLength={LIMITS.city} placeholder="例：宮崎市" value={form.city} onChange={(e) => set('city', e.target.value)} />
           </div>
         </div>
         <div>
           <label className="label" htmlFor="place">場所（公共施設・公園など）</label>
-          <input id="place" className="field" placeholder="例：市民の森公園 テニスコート" value={form.place} onChange={(e) => set('place', e.target.value)} />
+          <input id="place" className="field" maxLength={LIMITS.place} placeholder="例：市民の森公園 テニスコート" value={form.place} onChange={(e) => set('place', e.target.value)} />
         </div>
       </fieldset>
 
@@ -162,16 +170,17 @@ export default function CreatePage() {
         <legend className="px-1 text-sm font-bold text-muted">ひとこと・主催者</legend>
         <div>
           <label className="label" htmlFor="cm">コメント（持ち物・費用の目安など。任意）</label>
-          <textarea id="cm" rows={4} className="field" maxLength={300} placeholder="例：ラケットの貸し出しあり。コート代は1人300円ほど。" value={form.comment} onChange={(e) => set('comment', e.target.value)} />
+          <textarea id="cm" rows={4} className="field" maxLength={LIMITS.comment} placeholder="例：ラケットの貸し出しあり。コート代は1人300円ほど。" value={form.comment} onChange={(e) => set('comment', e.target.value)} />
         </div>
         <div>
           <label className="label" htmlFor="nm">あなたの表示名（ニックネーム）</label>
-          <input id="nm" className="field" maxLength={20} placeholder="例：たろう" value={name} onChange={(e) => setName(e.target.value)} />
+          <input id="nm" className="field" maxLength={LIMITS.name} placeholder="例：たろう" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
       </fieldset>
 
-      <button type="submit" className="w-full rounded-full bg-court px-5 py-3.5 font-bold text-white hover:brightness-110">
-        この内容で募集を出す
+      <p className="text-xs text-muted">募集はこのアプリを開いた全員に公開されます。</p>
+      <button type="submit" disabled={busy} className="w-full rounded-full bg-court px-5 py-3.5 font-bold text-white hover:brightness-110 disabled:opacity-60">
+        {busy ? '送信中…' : 'この内容で募集を出す'}
       </button>
     </form>
   )
@@ -183,24 +192,3 @@ function sportDefaults(sportId: string) {
 }
 
 const toInt = (v: string) => (v === '' ? 0 : Math.trunc(Number(v)))
-
-const CONTACT_PATTERN = /(\d{2,4}-?\d{2,4}-?\d{3,4})|([\w.+-]+@[\w-]+\.[\w.]+)|(line\s?id|@[a-z0-9_]{3,})/i
-
-function validate(f: Form, name: string): string[] {
-  const e: string[] = []
-  if (!f.title.trim()) e.push('タイトルを入れてください。')
-  if (!f.level) e.push('レベルを選んでください。')
-  if (!f.date) e.push('開催日を選んでください。')
-  else if (f.date < todayISO()) e.push('開催日は今日以降にしてください。')
-  if (!f.startTime) e.push('開始時刻を入れてください。')
-  if (f.endTime && f.startTime && f.endTime <= f.startTime) e.push('終了時刻は開始時刻より後にしてください。')
-  if (!f.prefecture) e.push('都道府県を選んでください。')
-  if (!f.city.trim()) e.push('市区町村を入れてください。')
-  if (!f.place.trim()) e.push('場所を入れてください。')
-  if (!Number.isFinite(f.minParticipants) || f.minParticipants < 1) e.push('成立人数は1人以上にしてください。')
-  if (!Number.isFinite(f.capacity) || f.capacity < f.minParticipants) e.push('定員は成立人数以上にしてください。')
-  if (f.capacity > 99) e.push('定員は99人以下にしてください。')
-  if (!name.trim()) e.push('表示名を入れてください。')
-  if (CONTACT_PATTERN.test(`${f.title} ${f.comment} ${f.place}`)) e.push('電話番号・メールアドレス・SNSのIDのような連絡先は書けません。')
-  return e
-}

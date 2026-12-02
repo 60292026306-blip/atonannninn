@@ -29,6 +29,10 @@ export interface Recruitment {
   comment: string
   status: Status
   participantNames: string[]
+  /** 以下はサーバーが返す、見ている人ごとの情報 */
+  isSample?: boolean
+  isOrganizer?: boolean
+  isJoined?: boolean
 }
 
 export interface Profile {

@@ -4,19 +4,31 @@
 全国情報教育コンテスト応募作品。
 
 - 公開URL: https://undo-matching-app.pages.dev
-- 技術: React + TypeScript + Vite + Tailwind CSS
-- データ保存: ブラウザの localStorage のみ（デモ版。端末間でデータは共有されません）
+- 画面: React + TypeScript + Vite + Tailwind CSS
+- データ: Cloudflare D1（共有DB）＋ Pages Functions（`functions/api`）
+- ログインはありません。端末ごとのランダムID（localStorage）で「自分の募集・参加」を見分けます。
 
 ## 開発
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # dist/ に出力
+npm run db:migrate:local   # 手元のDBを作る（初回）
+npm run seed:local         # サンプル募集を入れる
+npm run build
+npm run dev:api            # http://localhost:8788（画面＋API）
+npm run dev                # 画面だけ HMR で開発する場合（/api は 8788 へ転送）
 ```
 
-## デプロイ（Cloudflare Pages）
+## デプロイ
 
 ```bash
-npx wrangler pages deploy dist --project-name undo-matching-app --branch main
+npm run db:migrate:remote  # スキーマを変えたときだけ
+npm run deploy
+npm run seed:remote        # サンプル募集の日付を新しくしたいとき（古いサンプルへの参加は消える）
 ```
+
+## 運用メモ
+
+- 通報が3件集まった募集は自動で非表示になります（`hidden = 1`）。
+- 不適切な募集を手動で消す例:
+  `npx wrangler d1 execute undo-matching-db --remote --command "UPDATE recruitments SET hidden = 1 WHERE id = '...'"`
