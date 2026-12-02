@@ -1,0 +1,67 @@
+/* src/index.css — デザイントークン（コートの床・ライン・ボールの色） */
+@import 'tailwindcss';
+
+@theme {
+  --color-pitch: #16302a;      /* 文字・ヘッダー：夜のコートの深緑 */
+  --color-pitch-soft: #2b4a41;
+  --color-chalk: #f3f5ef;      /* 背景：ラインの白 */
+  --color-paper: #ffffff;
+  --color-rule: #d9dfd6;       /* 罫線 */
+  --color-muted: #5d6b64;
+  --color-court: #2f5fd0;      /* 募集中・主要ボタン：ハードコートの青 */
+  --color-court-soft: #e3eafb;
+  --color-ball: #d7ee3c;       /* 成立：テニスボールの黄 */
+  --color-ball-deep: #5c6b00;
+  --color-clay: #c4502e;       /* 満員：クレーコートの赤土 */
+  --color-clay-soft: #f8e4dc;
+
+  --font-display: 'Dela Gothic One', 'Hiragino Kaku Gothic StdN', sans-serif;
+  --font-sans: 'Zen Kaku Gothic New', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif;
+  --font-num: 'Barlow Condensed', 'Zen Kaku Gothic New', sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-chalk);
+  color: var(--color-pitch);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-court);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* 成立した瞬間のバナー演出 */
+@keyframes pop-in {
+  0% { transform: scale(0.92); opacity: 0; }
+  60% { transform: scale(1.03); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.animate-pop { animation: pop-in 420ms cubic-bezier(.2,.9,.3,1.2) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* フォーム共通 */
+.field {
+  width: 100%;
+  min-width: 0;
+  border: 1.5px solid var(--color-rule);
+  background: var(--color-paper);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  font-size: 16px; /* iOS のズーム防止 */
+  color: var(--color-pitch);
+}
+.field:focus { border-color: var(--color-court); outline: none; box-shadow: 0 0 0 3px var(--color-court-soft); }
+.label { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem; color: var(--color-pitch-soft); }

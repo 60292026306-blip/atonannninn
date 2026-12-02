@@ -1,0 +1,49 @@
+// src/components/RecruitmentList.tsx — 絞り込み＋募集カード一覧（F1・F2）
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAppStore } from '../store/AppStore'
+import { applyFilters, EMPTY_FILTERS, type Filters } from '../lib/filter'
+import FilterBar from './FilterBar'
+import RecruitmentCard from './RecruitmentCard'
+
+export default function RecruitmentList({ autoFocus }: { autoFocus?: boolean }) {
+  const { recruitments, organizedIds, joinedIds } = useAppStore()
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const list = useMemo(() => applyFilters(recruitments, filters), [recruitments, filters])
+
+  return (
+    <div className="space-y-4">
+      <FilterBar value={filters} onChange={setFilters} autoFocus={autoFocus} />
+
+      <p className="text-sm text-muted" aria-live="polite">
+        <span className="font-num text-lg font-bold text-pitch">{list.length}</span> 件の募集
+      </p>
+
+      {list.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-pitch/30 p-6 text-center">
+          <p className="font-bold">この条件の募集はまだありません。</p>
+          <p className="mt-1 text-sm text-muted">条件をゆるめるか、自分で募集を出してみましょう。</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} className="rounded-full border border-pitch px-4 py-2 text-sm font-bold">
+              条件をクリア
+            </button>
+            <Link to="/new" className="rounded-full bg-court px-4 py-2 text-sm font-bold text-white">
+              募集を作る
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {list.map((r) => (
+            <li key={r.id}>
+              <RecruitmentCard
+                r={r}
+                mine={organizedIds.includes(r.id) ? '主催' : joinedIds.includes(r.id) ? '参加中' : undefined}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
