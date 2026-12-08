@@ -3,9 +3,10 @@
 地域の中で、競技ごとに必要な人数がそろうまで仲間を募集できる Web アプリです。
 全国情報教育コンテスト応募作品。
 
-- 公開URL: https://undo-matching-app.pages.dev
+- 公開URL: https://undo-matching-app.6029-2026-306.workers.dev
 - 画面: React + TypeScript + Vite + Tailwind CSS
-- データ: Cloudflare D1（共有DB）＋ Pages Functions（`functions/api`）
+- 配信: Cloudflare Workers（`worker/index.ts`。画面は `dist/`、`/api/*` は `worker/api.ts`）
+- データ: Cloudflare D1（共有DB）
 - ログインはありません。端末ごとのランダムID（localStorage）で「自分の募集・参加」を見分けます。
 
 ## 開発
@@ -15,7 +16,7 @@ npm install
 npm run db:migrate:local   # 手元のDBを作る（初回）
 npm run seed:local         # サンプル募集を入れる
 npm run build
-npm run dev:api            # http://localhost:8788（画面＋API）
+npm run dev:api            # ビルドして http://localhost:8788（画面＋API、wrangler dev）
 npm run dev                # 画面だけ HMR で開発する場合（/api は 8788 へ転送）
 ```
 
@@ -23,7 +24,7 @@ npm run dev                # 画面だけ HMR で開発する場合（/api は 8
 
 ```bash
 npm run db:migrate:remote  # スキーマを変えたときだけ
-npm run deploy
+npm run deploy             # ビルドして wrangler deploy
 npm run seed:remote        # サンプル募集の日付を新しくしたいとき（古いサンプルへの参加は消える）
 ```
 

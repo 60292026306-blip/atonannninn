@@ -1,0 +1,22 @@
+// wrangler.jsonc — Cloudflare Workers 設定（database_id は秘密情報ではない）
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "undo-matching-app",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "undo-matching-db",
+      "database_id": "ab90b682-2866-4ae4-91f2-e1871303b9e8",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}

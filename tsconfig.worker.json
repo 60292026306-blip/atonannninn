@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.functions.tsbuildinfo",
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
     "target": "ES2022",
     "lib": ["ES2022"],
     "module": "ESNext",
@@ -12,5 +12,5 @@
     "noUnusedLocals": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["functions", "src/lib/validate.ts", "src/lib/status.ts"]
+  "include": ["worker", "src/lib/validate.ts", "src/lib/status.ts"]
 }

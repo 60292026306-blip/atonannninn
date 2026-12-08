@@ -1,4 +1,4 @@
-// functions/api/[[path]].ts — 共有データの API（Cloudflare Pages Functions + D1）
+// worker/api.ts — 共有データの API（Cloudflare Workers + D1）
 //
 //   GET  /api/recruitments              一覧（自分の主催・参加フラグ付き）
 //   POST /api/recruitments              募集を作る
@@ -10,11 +10,12 @@
 //
 // ログインはないので、端末ごとのランダムID（X-Client-Id）で「自分」を区別する。
 // このIDは応答に含めないので、他人のIDを知ることはできない。
-import { todayJST, validateName, validateRecruitment, type RecruitmentInput } from '../../src/lib/validate'
-import { judgeStatus } from '../../src/lib/status'
+import { todayJST, validateName, validateRecruitment, type RecruitmentInput } from '../src/lib/validate'
+import { judgeStatus } from '../src/lib/status'
 
-interface Env {
+export interface Env {
   DB: D1Database
+  ASSETS: Fetcher
 }
 
 const REPORT_HIDE_THRESHOLD = 3
@@ -72,8 +73,8 @@ async function getOne(db: D1Database, id: string, client: string) {
   return row ? toRecruitment(row) : null
 }
 
-export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
-  const path = ((params.path as string[] | undefined) ?? []).join('/')
+/** path は /api/ より後ろ（例: recruitments/abc/join） */
+export async function handleApi(request: Request, env: Env, path: string): Promise<Response> {
   const method = request.method
   const client = request.headers.get('x-client-id') ?? ''
   if (!/^[0-9a-f-]{36}$/i.test(client)) return fail(400, '端末IDがありません。ページを再読み込みしてください。')
