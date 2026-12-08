@@ -23,6 +23,12 @@ export function formatDate(iso: string): string {
   return `${m}月${d}日（${WEEK[date.getDay()]}）`
 }
 
+/** 2026-12-07 → 12/7（月） カード用の短い形 */
+export function formatDateShort(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${m}/${d}（${WEEK[new Date(y, m - 1, d).getDay()]}）`
+}
+
 export function formatTimeRange(start: string, end: string): string {
   return end ? `${start}〜${end}` : `${start}〜`
 }

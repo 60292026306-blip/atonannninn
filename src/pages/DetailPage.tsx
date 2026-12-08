@@ -2,18 +2,19 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAppStore } from '../store/AppStore'
+import { ArrowLeft, CalendarDays, Clock3, Crown, MapPin, MessageSquareText, UsersRound } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { getSport } from '../data/sports'
-import { levelLabel } from '../data/master'
 import { canJoin, displayStatus, remainingText, subText } from '../lib/status'
 import { formatDate, formatTimeRange } from '../lib/date'
 import SlotMeter from '../components/SlotMeter'
-import { LevelTag, SportTag, StatusTag } from '../components/Tags'
+import { LevelTag, SportTile, StatusTag } from '../components/Tags'
 
 export default function DetailPage() {
   const { id = '' } = useParams()
-  const { recruitments, loading, profile, setProfile, join, cancel, cancelRecruitment } = useAppStore()
+  const { recruitments, loading, profile, join, cancel, cancelRecruitment } = useAppStore()
   const r = recruitments.find((x) => x.id === id)
-  const [nameInput, setNameInput] = useState('')
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -22,8 +23,9 @@ export default function DetailPage() {
   if (!r) {
     return (
       <div className="py-10 text-center">
-        <p className="font-bold">この募集は見つかりませんでした。</p>
-        <p className="mt-1 text-sm text-muted">削除されたか、URLが間違っている可能性があります。</p>
+        <p aria-hidden className="text-4xl">🔍</p>
+        <p className="mt-2 font-bold">この募集は見つかりませんでした</p>
+        <p className="mt-1 text-sm text-muted">削除されたか、{profile?.city}以外の募集の可能性があります。</p>
         <Link to="/" className="mt-4 inline-block rounded-full bg-court px-5 py-2 font-bold text-white">一覧に戻る</Link>
       </div>
     )
@@ -33,19 +35,12 @@ export default function DetailPage() {
   const sport = getSport(r.sportId)
   const isOrganizer = !!r.isOrganizer
   const isJoined = !!r.isJoined
-  const needsName = !profile.name.trim()
 
   const handleJoin = async () => {
-    let asName: string | undefined
-    if (needsName) {
-      asName = nameInput.trim()
-      if (!asName) return setNotice({ tone: 'error', text: '表示名を入れてから参加してください。' })
-    }
     setBusy(true)
-    const res = await join(r.id, asName)
+    const res = await join(r.id)
     setBusy(false)
     if (!res.ok) return setNotice({ tone: 'error', text: res.message })
-    if (asName) void setProfile({ ...profile, name: asName })
     // 直前に他の人が参加していることもあるので、サーバーが返した最新の人数で判定する
     const after = res.recruitment?.currentParticipants ?? r.currentParticipants + 1
     setNotice({ tone: 'ok', text: joinMessage(after, r.minParticipants, r.capacity) })
@@ -68,40 +63,52 @@ export default function DetailPage() {
 
   return (
     <article className="mx-auto max-w-2xl space-y-4">
-      <Link to="/" className="text-sm font-bold text-court">← 一覧に戻る</Link>
+      <Link to="/" className="inline-flex items-center gap-1 text-sm font-bold text-court"><ArrowLeft aria-hidden size={16} /> 一覧へ</Link>
 
       {r.isSample && (
         <p className="rounded-xl border border-dashed border-pitch/40 bg-paper px-3 py-2 text-sm">
-          <strong>動作確認用のサンプル募集です。</strong>実際には開催されません。参加ボタンは試しに押してかまいません。
+          🧪 <strong>サンプル募集</strong>：実際には開催されません。参加ボタンは試しに押せます。
         </p>
       )}
 
       {/* S5 成立表示 */}
       {status === 'matched' && (
         <div key="matched" role="status" className="animate-pop rounded-2xl bg-ball p-4 text-pitch">
-          <p className="font-display text-2xl">マッチング成立！</p>
-          <p className="text-sm">成立人数の{r.minParticipants}人がそろいました。定員まではまだ参加できます。</p>
+          <p className="font-display text-2xl">🎉 マッチング成立！</p>
+          <p className="text-sm">{r.minParticipants}人そろいました。定員まで参加できます。</p>
         </div>
       )}
       {status === 'full' && (
         <div key="full" role="status" className="animate-pop rounded-2xl bg-clay p-4 text-white">
-          <p className="font-display text-2xl">満員のため締切</p>
+          <p className="font-display text-2xl">🔒 満員</p>
           <p className="text-sm">定員の{r.capacity}人に達しました。</p>
         </div>
       )}
       {(status === 'cancelled' || status === 'finished') && (
         <div className="rounded-2xl bg-rule p-4">
-          <p className="font-bold">{status === 'cancelled' ? 'この募集は中止になりました。' : 'この募集は開催済みです。'}</p>
+          <p className="font-bold">{status === 'cancelled' ? '🚫 この募集は中止になりました' : '🏁 この募集は開催済みです'}</p>
         </div>
       )}
 
       <header className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <SportTag sportId={r.sportId} />
-          <StatusTag status={status} />
+        <div className="flex gap-3">
+          <SportTile sportId={r.sportId} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusTag status={status} />
+              <LevelTag level={r.level} />
+            </div>
+            <h1 className="mt-1 text-xl font-bold leading-snug break-words sm:text-2xl">{r.title}</h1>
+          </div>
         </div>
-        <h1 className="mt-2 text-2xl font-bold leading-snug break-words">{r.title}</h1>
-        <div className="mt-2"><LevelTag level={r.level} /></div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+          <Fact icon={CalendarDays} label="日付">{formatDate(r.date)}</Fact>
+          <Fact icon={Clock3} label="時間"><span className="font-num text-base font-semibold">{formatTimeRange(r.startTime, r.endTime)}</span></Fact>
+          <div className="col-span-2">
+            <Fact icon={MapPin} label="場所">{r.place}<span className="ml-1 text-muted">（{r.city}）</span></Fact>
+          </div>
+        </div>
 
         <div className="mt-4 flex items-end justify-between gap-3">
           <div>
@@ -153,27 +160,14 @@ export default function DetailPage() {
             </button>
           ) : canJoin(r) ? (
             <>
-              {needsName && (
-                <div>
-                  <label className="label" htmlFor="join-name">表示名（ニックネーム）</label>
-                  <input
-                    id="join-name"
-                    className="field"
-                    maxLength={20}
-                    placeholder="例：たろう"
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                  />
-                  <p className="mt-1 text-xs text-muted">本名は入れないでください。マイページで変更できます。</p>
-                </div>
-              )}
               <button
                 type="button"
                 onClick={handleJoin}
                 disabled={busy}
-                className="w-full rounded-full bg-court px-5 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-court px-5 py-3.5 text-lg font-bold text-white hover:brightness-110 disabled:opacity-60"
               >
-                {busy ? '送信中…' : '参加する'}
+                <UsersRound aria-hidden size={20} />
+                {busy ? '送信中…' : `「${profile?.name}」で参加する`}
               </button>
             </>
           ) : (
@@ -184,27 +178,19 @@ export default function DetailPage() {
         </div>
       </header>
 
-      <section className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-muted">募集の内容</h2>
-        <dl className="mt-2 divide-y divide-rule text-sm">
-          <Row k="種目" v={sport?.name ?? r.sportId} />
-          <Row k="日時" v={`${formatDate(r.date)} ${formatTimeRange(r.startTime, r.endTime)}`} />
-          <Row k="地域" v={`${r.prefecture} ${r.city}`} />
-          <Row k="場所" v={r.place} />
-          <Row k="レベル" v={levelLabel(r.level)} />
-          <Row k="成立人数" v={`${r.minParticipants}人`} />
-          <Row k="定員" v={`${r.capacity}人`} />
-          <Row k="主催者" v={r.organizerName} />
-        </dl>
-      </section>
+      {r.comment && (
+        <section className="flex gap-2.5 rounded-2xl border border-rule bg-paper p-4 sm:p-5">
+          <MessageSquareText aria-hidden size={20} className="mt-0.5 shrink-0 text-court" />
+          <div className="min-w-0">
+            <h2 className="sr-only">主催者からのひとこと</h2>
+            <p className="whitespace-pre-wrap break-words">{r.comment}</p>
+            <p className="mt-1 inline-flex items-center gap-1 text-xs text-muted"><Crown aria-hidden size={13} /> {r.organizerName}</p>
+          </div>
+        </section>
+      )}
 
       <section className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-muted">主催者からのひとこと（持ち物・費用の目安）</h2>
-        <p className="mt-2 whitespace-pre-wrap break-words">{r.comment || '（コメントはありません）'}</p>
-      </section>
-
-      <section className="rounded-2xl border border-rule bg-paper p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-muted">参加者（{r.currentParticipants}人）</h2>
+        <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-muted"><UsersRound aria-hidden size={16} /> 参加者 {r.currentParticipants}人<span className="font-normal">（{sport?.name}・成立{r.minParticipants}人）</span></h2>
         <ol className="mt-2 flex flex-wrap gap-2">
           {r.participantNames.map((n, i) => (
             <li
@@ -215,8 +201,8 @@ export default function DetailPage() {
             >
               <span className="mr-1 font-num font-bold text-muted">{i + 1}</span>
               {n}
-              {i === 0 && <span className="ml-1 text-xs font-bold text-court">主催</span>}
-              {isJoined && n === profile.name && i !== 0 && <span className="ml-1 text-xs font-bold text-court">あなた</span>}
+              {i === 0 && <Crown aria-label="主催" size={13} className="ml-1 inline text-court" />}
+              {isJoined && n === profile?.name && i !== 0 && <span className="ml-1 text-xs font-bold text-court">あなた</span>}
             </li>
           ))}
         </ol>
@@ -267,11 +253,12 @@ function ReportBox({ id }: { id: string }) {
   )
 }
 
-function Row({ k, v }: { k: string; v: string }) {
+function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
   return (
-    <div className="flex gap-3 py-2">
-      <dt className="w-20 shrink-0 text-muted">{k}</dt>
-      <dd className="min-w-0 break-words font-medium">{v}</dd>
+    <div className="flex min-w-0 items-center gap-2 rounded-xl bg-chalk px-3 py-2">
+      <Icon aria-hidden size={18} className="shrink-0 text-court" />
+      <span className="sr-only">{label}：</span>
+      <span className="min-w-0 break-words font-bold">{children}</span>
     </div>
   )
 }

@@ -6,11 +6,16 @@
 //   POST /api/recruitments/:id/leave    参加をキャンセルする
 //   POST /api/recruitments/:id/cancel   募集を中止する（主催者のみ）
 //   POST /api/recruitments/:id/report   通報する（3件で自動的に非表示）
-//   POST /api/me/name                   表示名の変更を反映する
+//   GET  /api/me                        自分の登録内容（未登録なら 404）
+//   POST /api/me                        ユーザー登録・変更（ニックネーム・都道府県・市町村）
+//
+// 募集は「登録した市町村と同じ」ものだけを返す（自分が主催・参加したものは例外）。
 //
 // ログインはないので、端末ごとのランダムID（X-Client-Id）で「自分」を区別する。
 // このIDは応答に含めないので、他人のIDを知ることはできない。
-import { todayJST, validateName, validateRecruitment, type RecruitmentInput } from '../src/lib/validate'
+import {
+  normalizeCity, todayJST, validateRecruitment, validateUser, type RecruitmentInput, type UserInput,
+} from '../src/lib/validate'
 import { judgeStatus } from '../src/lib/status'
 
 export interface Env {
@@ -68,8 +73,21 @@ async function readBody(req: Request): Promise<Record<string, unknown> | null> {
   }
 }
 
-async function getOne(db: D1Database, id: string, client: string) {
-  const row = await db.prepare(`${SELECT} WHERE r.id = ?2 AND r.hidden = 0`).bind(client, id).first<Row>()
+type User = { name: string; prefecture: string; city: string; favorite_sport_id: string; level: string }
+
+const toUser = (u: User) => ({
+  name: u.name, prefecture: u.prefecture, city: u.city, favoriteSportId: u.favorite_sport_id, level: u.level,
+})
+
+/** 見てよい募集：同じ市町村、または自分が主催・参加しているもの（?1 端末ID, ?3 都道府県, ?4 市町村） */
+const VISIBLE = `r.hidden = 0 AND ((r.prefecture = ?3 AND r.city = ?4) OR r.organizer_client = ?1
+  OR EXISTS (SELECT 1 FROM participants p WHERE p.recruitment_id = r.id AND p.client_id = ?1))`
+
+async function getOne(db: D1Database, id: string, client: string, u: User) {
+  const row = await db
+    .prepare(`${SELECT} WHERE r.id = ?2 AND ${VISIBLE}`)
+    .bind(client, id, u.prefecture, u.city)
+    .first<Row>()
   return row ? toRecruitment(row) : null
 }
 
@@ -83,24 +101,61 @@ export async function handleApi(request: Request, env: Env, path: string): Promi
   const today = todayJST()
 
   try {
-    // 一覧
+    const user = await db
+      .prepare(`SELECT name, prefecture, city, favorite_sport_id, level FROM users WHERE client_id = ?`)
+      .bind(client)
+      .first<User>()
+
+    // 自分の登録内容
+    if (method === 'GET' && path === 'me') {
+      return user ? json(toUser(user)) : json({ code: 'NOT_REGISTERED', message: 'ユーザー登録をしてください。' }, 404)
+    }
+
+    // 登録・変更（ニックネームを変えたら、主催・参加している募集の表示名もそろえる）
+    if (method === 'POST' && path === 'me') {
+      const body = await readBody(request)
+      if (!body) return fail(400, '送信内容を読み取れませんでした。')
+      const input = body as unknown as UserInput
+      const errors = validateUser(input)
+      if (errors.length) return json({ message: errors[0], errors }, 400)
+      const next: User = {
+        name: input.name.trim(), prefecture: input.prefecture, city: normalizeCity(input.city),
+        favorite_sport_id: input.favoriteSportId || '', level: input.level || '',
+      }
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO users (client_id, name, prefecture, city, favorite_sport_id, level, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+             ON CONFLICT (client_id) DO UPDATE SET name = ?2, prefecture = ?3, city = ?4,
+               favorite_sport_id = ?5, level = ?6, updated_at = ?7`,
+          )
+          .bind(client, next.name, next.prefecture, next.city, next.favorite_sport_id, next.level, now),
+        db.prepare(`UPDATE participants SET name = ? WHERE client_id = ?`).bind(next.name, client),
+        db.prepare(`UPDATE recruitments SET organizer_name = ? WHERE organizer_client = ?`).bind(next.name, client),
+      ])
+      return json(toUser(next))
+    }
+
+    // ここから先は登録が必要
+    if (!user) return json({ code: 'NOT_REGISTERED', message: 'ユーザー登録をしてください。' }, 403)
+
+    // 一覧（同じ市町村の募集＋自分の募集）
     if (method === 'GET' && path === 'recruitments') {
       const since = todayJST(new Date(Date.now() - LIST_DAYS_BACK * 86400_000))
       const { results } = await db
-        .prepare(`${SELECT} WHERE r.hidden = 0 AND (r.date >= ?2 OR r.organizer_client = ?1) ORDER BY r.date, r.start_time LIMIT 500`)
-        .bind(client, since)
+        .prepare(`${SELECT} WHERE ${VISIBLE} AND (r.date >= ?2 OR r.organizer_client = ?1) ORDER BY r.date, r.start_time LIMIT 500`)
+        .bind(client, since, user.prefecture, user.city)
         .all<Row>()
       return json(results.map(toRecruitment))
     }
 
-    // 作成
+    // 作成（地域と主催者名は登録内容を使う）
     if (method === 'POST' && path === 'recruitments') {
       const body = await readBody(request)
       if (!body) return fail(400, '送信内容を読み取れませんでした。')
-      const input = body as unknown as RecruitmentInput & { organizerName: string }
+      const input = { ...(body as unknown as RecruitmentInput), prefecture: user.prefecture, city: user.city }
       const errors = validateRecruitment(input, today)
-      const nameErr = validateName(input.organizerName)
-      if (nameErr) errors.push(nameErr)
       if (errors.length) return json({ message: errors[0], errors }, 400)
 
       const recent = await db
@@ -111,7 +166,6 @@ export async function handleApi(request: Request, env: Env, path: string): Promi
         return fail(429, `募集は1日${CREATE_LIMIT_PER_DAY}件までです。時間をおいてください。`)
 
       const id = `r-${crypto.randomUUID().slice(0, 13)}`
-      const name = input.organizerName.trim()
       await db.batch([
         db
           .prepare(
@@ -121,55 +175,40 @@ export async function handleApi(request: Request, env: Env, path: string): Promi
           )
           .bind(
             id, input.title.trim(), input.sportId, input.date, input.startTime, input.endTime || '',
-            input.prefecture, input.city.trim(), input.place.trim(), input.level,
-            input.minParticipants, input.capacity, name, client, (input.comment || '').trim(), now,
+            user.prefecture, user.city, input.place.trim(), input.level,
+            input.minParticipants, input.capacity, user.name, client, (input.comment || '').trim(), now,
           ),
         db
           .prepare(`INSERT INTO participants (recruitment_id, client_id, name, joined_at) VALUES (?, ?, ?, ?)`)
-          .bind(id, client, name, now),
+          .bind(id, client, user.name, now),
       ])
-      return json(await getOne(db, id, client), 201)
-    }
-
-    // 表示名の変更
-    if (method === 'POST' && path === 'me/name') {
-      const body = await readBody(request)
-      const err = validateName(body?.name)
-      if (err) return fail(400, err)
-      const name = (body!.name as string).trim()
-      await db.batch([
-        db.prepare(`UPDATE participants SET name = ? WHERE client_id = ?`).bind(name, client),
-        db.prepare(`UPDATE recruitments SET organizer_name = ? WHERE organizer_client = ?`).bind(name, client),
-      ])
-      return json({ ok: true })
+      return json(await getOne(db, id, client, user), 201)
     }
 
     const m = path.match(/^recruitments\/([\w-]{1,40})\/(join|leave|cancel|report)$/)
     if (method === 'POST' && m) {
       const [, id, action] = m
-      const r = await getOne(db, id, client)
+      const r = await getOne(db, id, client, user)
       if (!r) return fail(404, '募集が見つかりません。')
       const body = (await readBody(request)) ?? {}
 
       if (action === 'join') {
-        const err = validateName(body.name)
-        if (err) return fail(400, err)
-        const name = (body.name as string).trim()
         if (r.isOrganizer || r.isJoined) return fail(409, 'すでに参加しています。')
-        if (r.participantNames.includes(name))
-          return fail(409, `「${name}」という名前の参加者がすでにいます。マイページで表示名を変えてください。`)
+        if (r.participantNames.includes(user.name))
+          return fail(409, `「${user.name}」という名前の参加者がすでにいます。マイページでニックネームを変えてください。`)
         // 定員チェックと追加を1つのSQLで行い、同時に押されても定員を超えないようにする
         const res = await db
           .prepare(
             `INSERT INTO participants (recruitment_id, client_id, name, joined_at)
              SELECT r.id, ?1, ?2, ?3 FROM recruitments r
              WHERE r.id = ?4 AND r.cancelled = 0 AND r.hidden = 0 AND r.date >= ?5
+               AND r.prefecture = ?6 AND r.city = ?7
                AND (SELECT COUNT(*) FROM participants p WHERE p.recruitment_id = r.id) < r.capacity
              ON CONFLICT DO NOTHING`,
           )
-          .bind(client, name, now, id, today)
+          .bind(client, user.name, now, id, today, user.prefecture, user.city)
           .run()
-        if (!res.meta.changes) return fail(409, 'この募集は満員または受付終了のため参加できません。')
+        if (!res.meta.changes) return fail(409, 'この募集は満員・受付終了、または別の市町村のため参加できません。')
       }
 
       if (action === 'leave') {
@@ -196,7 +235,7 @@ export async function handleApi(request: Request, env: Env, path: string): Promi
         return json({ ok: true })
       }
 
-      return json(await getOne(db, id, client))
+      return json(await getOne(db, id, client, user))
     }
 
     return fail(404, 'API が見つかりません。')

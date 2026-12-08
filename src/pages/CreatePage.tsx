@@ -3,9 +3,12 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppStore, type NewRecruitment } from '../store/AppStore'
 import { getSport, SPORTS } from '../data/sports'
-import { LEVELS, PREFECTURES } from '../data/master'
+import { LEVELS } from '../data/master'
+import { CalendarClock, MapPin, MessageSquareText, ShieldCheck, Trophy, UsersRound } from 'lucide-react'
+import { LEVEL_ICON } from '../components/Tags'
+import type { ReactNode } from 'react'
 import { todayISO } from '../lib/date'
-import { LIMITS, validateName, validateRecruitment } from '../lib/validate'
+import { LIMITS, validateRecruitment } from '../lib/validate'
 import type { Level } from '../types'
 
 type Form = Omit<NewRecruitment, 'level'> & { level: Level | '' }
@@ -13,18 +16,17 @@ type Form = Omit<NewRecruitment, 'level'> & { level: Level | '' }
 const first = SPORTS[0]
 const INITIAL: Form = {
   title: '', sportId: first.id, date: '', startTime: '', endTime: '',
-  prefecture: '', city: '', place: '', level: '',
+  place: '', level: '',
   minParticipants: first.minParticipants, capacity: first.defaultCapacity, comment: '',
 }
 
 export default function CreatePage() {
-  const { profile, setProfile, create } = useAppStore()
+  const { profile, create } = useAppStore()
   const navigate = useNavigate()
   const [form, setForm] = useState<Form>(() => {
-    const sportId = profile.favoriteSportId || first.id
+    const sportId = profile?.favoriteSportId || first.id
     return { ...INITIAL, sportId, ...sportDefaults(sportId) }
   })
-  const [name, setName] = useState(profile.name)
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
@@ -42,21 +44,19 @@ export default function CreatePage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const errs = validateRecruitment(form, todayISO())
-    const nameErr = validateName(name)
-    if (nameErr) errs.push(nameErr)
+    // 地域は登録した市町村で固定（サーバーでも上書きする）
+    const errs = validateRecruitment({ ...form, prefecture: profile?.prefecture ?? '', city: profile?.city ?? '' }, todayISO())
     if (errs.length) return showErrors(errs)
     setBusy(true)
-    // 主催者名はここで明示的に渡す（表示名の保存より先に作成するため）
-    const res = await create({ ...form, level: form.level as Level }, name.trim())
+    const res = await create({ ...form, level: form.level as Level })
     setBusy(false)
     if (!res.ok) return showErrors([res.message])
-    if (name.trim() !== profile.name) void setProfile({ ...profile, name: name.trim() })
     navigate(`/r/${res.recruitment.id}`)
   }
 
+
   return (
-    <form onSubmit={submit} className="mx-auto max-w-2xl space-y-5" noValidate>
+    <form onSubmit={submit} className="mx-auto max-w-2xl space-y-4" noValidate>
       <h1 className="font-display text-2xl">募集する</h1>
 
       {errors.length > 0 && (
@@ -66,66 +66,60 @@ export default function CreatePage() {
         </div>
       )}
 
-      {/* 安全のための注意書き（仕様書 第8章） */}
-      <aside className="rounded-xl border-l-4 border-court bg-court-soft p-3 text-sm">
-        <p className="font-bold">募集を出す前に</p>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5">
-          <li>集合場所は公園・公共体育館・学校開放施設など<strong>公共の場所</strong>にしてください。</li>
-          <li>電話番号・メールアドレス・SNSアカウントなどの<strong>連絡先は書かないで</strong>ください。</li>
-          <li>名前は本名ではなくニックネームを使いましょう。</li>
-        </ul>
-      </aside>
-
-      <fieldset className="space-y-4 rounded-2xl border border-rule bg-paper p-4">
-        <legend className="px-1 text-sm font-bold text-muted">何をするか</legend>
-        <div>
-          <label className="label" htmlFor="sport">種目</label>
-          <select id="sport" className="field" value={form.sportId} onChange={(e) => onSport(e.target.value)}>
-            {SPORTS.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.name}</option>)}
-          </select>
+      {/* 種目：絵文字のタイルから選ぶ */}
+      <Section icon={<Trophy size={18} />} title="種目">
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5" role="radiogroup" aria-label="種目">
+          {SPORTS.map((s) => {
+            const on = form.sportId === s.id
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onSport(s.id)}
+                className={`flex flex-col items-center rounded-xl border-2 px-1 py-2 ${on ? 'border-pitch bg-ball/40' : 'border-rule bg-paper'}`}
+              >
+                <span aria-hidden className="text-3xl leading-none">{s.emoji}</span>
+                <span className="mt-1 w-full truncate text-center text-xs font-bold">{s.name}</span>
+              </button>
+            )
+          })}
         </div>
         <div>
           <label className="label" htmlFor="title">タイトル</label>
           <input id="title" className="field" maxLength={LIMITS.title} placeholder="例：日曜の朝テニスしませんか" value={form.title} onChange={(e) => set('title', e.target.value)} />
         </div>
-        <div>
-          <span className="label">レベル</span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="レベル">
-            {LEVELS.map((l) => (
-              <label
+        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="レベル">
+          {LEVELS.map((l) => {
+            const Icon = LEVEL_ICON[l.id]
+            const on = form.level === l.id
+            return (
+              <button
                 key={l.id}
-                className={`cursor-pointer rounded-xl border-2 px-2 py-2 text-center text-sm font-bold ${
-                  form.level === l.id ? 'border-pitch bg-pitch text-chalk' : 'border-rule'
-                }`}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => set('level', l.id)}
+                className={`flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-2 ${on ? 'border-pitch bg-pitch text-chalk' : 'border-rule bg-paper'}`}
               >
-                <input type="radio" name="level" value={l.id} className="sr-only" checked={form.level === l.id} onChange={() => set('level', l.id)} />
-                {l.label}
-              </label>
-            ))}
-          </div>
+                <Icon aria-hidden size={22} strokeWidth={2.2} />
+                <span className="text-[11px] font-bold">{l.label}</span>
+              </button>
+            )
+          })}
         </div>
-      </fieldset>
+      </Section>
 
-      <fieldset className="space-y-4 rounded-2xl border border-rule bg-paper p-4">
-        <legend className="px-1 text-sm font-bold text-muted">何人集めるか</legend>
+      <Section icon={<UsersRound size={18} />} title="人数">
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="min">成立人数（あなたを含む）</label>
-            <input id="min" type="number" inputMode="numeric" min={1} max={99} className="field font-num text-lg" value={form.minParticipants} onChange={(e) => set('minParticipants', toInt(e.target.value))} />
-          </div>
-          <div>
-            <label className="label" htmlFor="cap">定員</label>
-            <input id="cap" type="number" inputMode="numeric" min={1} max={99} className="field font-num text-lg" value={form.capacity} onChange={(e) => set('capacity', toInt(e.target.value))} />
-          </div>
+          <Stepper id="min" label="成立（あなたを含む）" value={form.minParticipants} onChange={(v) => set('minParticipants', v)} />
+          <Stepper id="cap" label="定員" value={form.capacity} onChange={(v) => set('capacity', v)} />
         </div>
-        <p className="text-xs text-muted">
-          {getSport(form.sportId)?.name}の目安：成立 {getSport(form.sportId)?.minParticipants}人／定員 {getSport(form.sportId)?.defaultCapacity}人。
-          人数は自由に変えられます。
-        </p>
-      </fieldset>
+        <p className="text-xs text-muted">{getSport(form.sportId)?.name}の目安：成立 {getSport(form.sportId)?.minParticipants}人／定員 {getSport(form.sportId)?.defaultCapacity}人</p>
+      </Section>
 
-      <fieldset className="space-y-4 rounded-2xl border border-rule bg-paper p-4">
-        <legend className="px-1 text-sm font-bold text-muted">いつ・どこで</legend>
+      <Section icon={<CalendarClock size={18} />} title="日時">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="label" htmlFor="date">開催日</label>
@@ -144,45 +138,73 @@ export default function CreatePage() {
         </div>
         {lateNight && (
           <p role="status" className="rounded-lg bg-clay-soft px-3 py-2 text-sm text-clay">
-            21時以降に始まる募集です。未成年の方も見ている可能性があります。明るく人通りのある公共施設を選び、帰りの時間にも気をつけてください。
+            🌙 21時以降の募集です。明るく人通りのある公共施設を選び、帰りの時間に気をつけてください。
           </p>
         )}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="pref">都道府県</label>
-            <select id="pref" className="field" value={form.prefecture} onChange={(e) => set('prefecture', e.target.value)}>
-              <option value="">選んでください</option>
-              {PREFECTURES.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="city">市区町村</label>
-            <input id="city" className="field" maxLength={LIMITS.city} placeholder="例：宮崎市" value={form.city} onChange={(e) => set('city', e.target.value)} />
-          </div>
-        </div>
+      </Section>
+
+      <Section icon={<MapPin size={18} />} title="場所">
+        <p className="inline-flex items-center gap-1 rounded-full bg-chalk px-3 py-1 text-sm font-bold">
+          <MapPin aria-hidden size={14} className="text-court" /> {profile?.prefecture} {profile?.city}
+          <span className="sr-only">（登録した地域で募集します）</span>
+        </p>
         <div>
-          <label className="label" htmlFor="place">場所（公共施設・公園など）</label>
+          <label className="label" htmlFor="place">集合場所（公園・公共体育館など）</label>
           <input id="place" className="field" maxLength={LIMITS.place} placeholder="例：市民の森公園 テニスコート" value={form.place} onChange={(e) => set('place', e.target.value)} />
         </div>
-      </fieldset>
+      </Section>
 
-      <fieldset className="space-y-4 rounded-2xl border border-rule bg-paper p-4">
-        <legend className="px-1 text-sm font-bold text-muted">ひとこと・主催者</legend>
-        <div>
-          <label className="label" htmlFor="cm">コメント（持ち物・費用の目安など。任意）</label>
-          <textarea id="cm" rows={4} className="field" maxLength={LIMITS.comment} placeholder="例：ラケットの貸し出しあり。コート代は1人300円ほど。" value={form.comment} onChange={(e) => set('comment', e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="nm">あなたの表示名（ニックネーム）</label>
-          <input id="nm" className="field" maxLength={LIMITS.name} placeholder="例：たろう" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-      </fieldset>
+      <Section icon={<MessageSquareText size={18} />} title="ひとこと（任意）">
+        <textarea id="cm" aria-label="ひとこと" rows={3} className="field" maxLength={LIMITS.comment} placeholder="持ち物・費用の目安など" value={form.comment} onChange={(e) => set('comment', e.target.value)} />
+      </Section>
 
-      <p className="text-xs text-muted">募集はこのアプリを開いた全員に公開されます。</p>
+      {/* 安全のための注意書き（仕様書 第8章）。短くアイコンで */}
+      <ul className="grid gap-1.5 rounded-xl bg-court-soft p-3 text-sm text-pitch" aria-label="募集のルール">
+        <li className="flex items-center gap-2"><ShieldCheck aria-hidden size={16} className="shrink-0 text-court" />公共の場所で集まる</li>
+        <li className="flex items-center gap-2"><ShieldCheck aria-hidden size={16} className="shrink-0 text-court" />電話番号・メール・SNSは書かない</li>
+        <li className="flex items-center gap-2"><ShieldCheck aria-hidden size={16} className="shrink-0 text-court" />{profile?.city}の人に公開され、主催者名は「{profile?.name}」</li>
+      </ul>
+
       <button type="submit" disabled={busy} className="w-full rounded-full bg-court px-5 py-3.5 font-bold text-white hover:brightness-110 disabled:opacity-60">
         {busy ? '送信中…' : 'この内容で募集を出す'}
       </button>
     </form>
+  )
+}
+
+function Section({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <fieldset className="space-y-3 rounded-2xl border border-rule bg-paper p-4">
+      <legend className="flex items-center gap-1.5 px-1 text-sm font-bold text-pitch">
+        <span aria-hidden className="text-court">{icon}</span>
+        {title}
+      </legend>
+      {children}
+    </fieldset>
+  )
+}
+
+/** −／＋ボタンつきの人数入力 */
+function Stepper({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (v: number) => void }) {
+  const clamp = (v: number) => Math.max(1, Math.min(LIMITS.capacity, v))
+  return (
+    <div>
+      <label className="label" htmlFor={id}>{label}</label>
+      <div className="flex items-stretch overflow-hidden rounded-[10px] border-[1.5px] border-rule bg-paper">
+        <button type="button" aria-label={`${label}を1人減らす`} onClick={() => onChange(clamp(value - 1))} className="w-10 shrink-0 text-xl font-bold text-court">−</button>
+        <input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={LIMITS.capacity}
+          className="w-full min-w-0 border-0 bg-transparent text-center font-num text-xl font-bold outline-none"
+          value={value}
+          onChange={(e) => onChange(toInt(e.target.value))}
+        />
+        <button type="button" aria-label={`${label}を1人増やす`} onClick={() => onChange(clamp(value + 1))} className="w-10 shrink-0 text-xl font-bold text-court">＋</button>
+      </div>
+    </div>
   )
 }
 

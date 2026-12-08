@@ -35,8 +35,11 @@ export interface Recruitment {
   isJoined?: boolean
 }
 
+/** ユーザー登録の内容（サーバーの users テーブル） */
 export interface Profile {
   name: string
+  prefecture: string
+  city: string
   favoriteSportId: string
   level: Level | ''
 }

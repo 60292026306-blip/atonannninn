@@ -64,3 +64,27 @@ export function validateRecruitment(f: RecruitmentInput, today: string): string[
 export function todayJST(now = new Date()): string {
   return new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10)
 }
+
+/** 市町村名をそろえる（空白を取り除く）。「宮崎市」「三股町」「西米良村」「中央区」の形にする */
+export const normalizeCity = (v: string) => v.replace(/[\s　]+/g, '')
+
+export interface UserInput {
+  name: string
+  prefecture: string
+  city: string
+  favoriteSportId: string
+  level: Level | ''
+}
+
+export function validateUser(u: UserInput): string[] {
+  const e: string[] = []
+  const nameErr = validateName(u.name)
+  if (nameErr) e.push(nameErr)
+  if (!PREFECTURES.includes(u.prefecture)) e.push('都道府県を選んでください。')
+  const city = normalizeCity(typeof u.city === 'string' ? u.city : '')
+  if (!city) e.push('市町村を入れてください。')
+  else if (!/^[^0-9０-９]{1,18}[市区町村]$/.test(city)) e.push('市町村は「宮崎市」「三股町」のように、市・区・町・村まで入れてください。')
+  if (u.favoriteSportId && !SPORTS.some((s) => s.id === u.favoriteSportId)) e.push('好きな種目が正しくありません。')
+  if (u.level && !LEVELS.some((l) => l.id === u.level)) e.push('レベルが正しくありません。')
+  return e
+}

@@ -6,7 +6,9 @@
 ## 技術構成（変更しないこと）
 - React + TypeScript + Vite + Tailwind CSS
 - 募集・参加データは Cloudflare D1（共有DB）に保存し、Worker の API（worker/api.ts）経由で読み書きする（2026-12-02 に localStorage のみから変更。端末内保存ではマッチングが成立しないため）
-- localStorage に置くのはプロフィールと端末ID（X-Client-Id）だけ。ログイン認証・外部API・GPS は使わない
+- ユーザー登録（ニックネーム・都道府県・市町村）は D1 の users テーブルに端末ID（X-Client-Id）で保存する。パスワード・外部認証・外部API・GPS は使わない
+- 募集は登録した市町村と同じものだけをAPIが返す（主催・参加中のものは例外）。作成時の地域と主催者名はサーバーが登録内容で上書きする
+- UIはアイコン（lucide-react）と短い言葉で見せ、長い説明文を増やさない
 - 入力チェックは src/lib/validate.ts を画面とAPIで共有する。端末IDはAPIの応答に含めない
 - 表示はすべて日本語、スマホ優先レスポンシブ
 - デプロイ先は Cloudflare Workers（静的アセット＋API、設定は wrangler.jsonc）。2026-12-08 に Pages から移行

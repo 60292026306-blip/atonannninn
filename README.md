@@ -7,7 +7,8 @@
 - 画面: React + TypeScript + Vite + Tailwind CSS
 - 配信: Cloudflare Workers（`worker/index.ts`。画面は `dist/`、`/api/*` は `worker/api.ts`）
 - データ: Cloudflare D1（共有DB）
-- ログインはありません。端末ごとのランダムID（localStorage）で「自分の募集・参加」を見分けます。
+- 初回にユーザー登録（ニックネーム・都道府県・市町村）。パスワードはなく、端末ごとのランダムIDにひもづけます。
+- 見える募集は登録した市町村のものだけです（サーバー側で絞り込み）。
 
 ## 開発
 
