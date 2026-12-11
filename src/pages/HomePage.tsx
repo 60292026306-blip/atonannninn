@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { CirclePlus, MapPin } from 'lucide-react'
 import { useAppStore } from '../store/AppStore'
 import { displayStatus } from '../lib/status'
-import IssueData from '../components/IssueData'
 import RecruitmentList from '../components/RecruitmentList'
 
 export default function HomePage() {
@@ -43,7 +42,6 @@ export default function HomePage() {
         <RecruitmentList />
       </section>
 
-      <IssueData />
     </div>
   )
 }

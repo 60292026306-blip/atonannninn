@@ -19,9 +19,10 @@ for (const s of SEEDS) {
   // サンプルの端末IDは本物の形式（UUID）と違うので、APIからなりすませない
   const owner = `sample:${s.id}:0`
   sql.push(
-    `INSERT INTO recruitments (id, title, sport_id, date, start_time, end_time, prefecture, city, place, level, min_participants, capacity, organizer_name, organizer_client, comment, is_sample, created_at) VALUES (${[
+    `INSERT INTO recruitments (id, title, sport_id, date, start_time, end_time, prefecture, city, place, level, min_participants, capacity, organizer_name, organizer_client, comment, is_sample, created_at, gender_rule, genderless_ok) VALUES (${[
       s.id, s.title, s.sportId, jst(s.daysFromToday), s.startTime, s.endTime, s.prefecture, s.city, s.place, s.level,
       s.minParticipants, s.capacity, s.organizerName, owner, s.comment, 1, now,
+      s.genderRule ?? 'any', s.genderlessOk === false ? 0 : 1,
     ].map(q).join(', ')});`,
   )
   s.participantNames.forEach((name, i) => {

@@ -39,18 +39,20 @@ const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : 'エラ�
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthState>('checking')
   // 前回の登録内容を先に出しておき、サーバーの確認後に置きかえる
-  const [profile, setProfile] = useState<Profile | null>(() => load<Profile | null>('profile2', null))
+  const [profile, setProfile] = useState<Profile | null>(() => load<Profile | null>('profile3', null))
   const [recruitments, setRecruitments] = useState<Recruitment[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  useEffect(() => { save('profile2', profile) }, [profile])
+  useEffect(() => { save('profile3', profile) }, [profile])
 
   const checkMe = useCallback(async () => {
     setAuth('checking')
     try {
-      setProfile(await api.me())
-      setAuth('ok')
+      const me = await api.me()
+      setProfile(me)
+      // 性別が未回答の古い登録は、登録画面で選んでもらう（入力済みの内容は引きつぐ）
+      setAuth(me.gender ? 'ok' : 'none')
     } catch (e) {
       if (e instanceof ApiError && e.code === 'NOT_REGISTERED') {
         setProfile(null)

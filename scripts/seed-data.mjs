@@ -1,5 +1,5 @@
 // scripts/seed-data.mjs — 動作確認用サンプル募集。表示名はすべて架空のニックネームで、実在の個人名・連絡先は含まない。
-// daysFromToday は「シードを入れた日」からの日数。
+// daysFromToday は「シードを入れた日」からの日数。genderRule を書かないものは「だれでも」。
 export const SEEDS = [
   {
     id: 'sample-01', title: '朝のテニスしませんか', sportId: 'tennis', daysFromToday: 2,
@@ -18,21 +18,21 @@ export const SEEDS = [
   {
     id: 'sample-03', title: 'ダブルスで汗をかこう', sportId: 'badminton', daysFromToday: 4,
     startTime: '13:00', endTime: '15:00', prefecture: '宮崎県', city: '都城市', place: '地区公民館 体育室',
-    level: 'enjoy', minParticipants: 2, capacity: 4, organizerName: 'あおい',
+    level: 'enjoy', minParticipants: 2, capacity: 4, organizerName: 'あおい', genderRule: 'female', genderlessOk: false,
     comment: 'シャトルはこちらで持っていきます。久しぶりの方も歓迎です。',
     participantNames: ['あおい', 'さくら', 'めい'],
   },
   {
     id: 'sample-04', title: '3x3バスケ 経験者あつまれ', sportId: 'basketball', daysFromToday: 5,
     startTime: '18:30', endTime: '20:30', prefecture: '福岡県', city: '福岡市', place: '区民総合体育館',
-    level: 'experienced', minParticipants: 6, capacity: 10, organizerName: 'つばさ',
+    level: 'experienced', minParticipants: 6, capacity: 10, organizerName: 'つばさ', genderRule: 'male', genderlessOk: true,
     comment: '部活経験者向け。ゲーム形式で回します。費用 1人400円。',
     participantNames: ['つばさ', 'れん', 'かいと'],
   },
   {
     id: 'sample-05', title: '朝の川沿いウォーキング', sportId: 'running', daysFromToday: 1,
     startTime: '07:00', endTime: '08:00', prefecture: '宮崎県', city: '宮崎市', place: '河川敷公園 東口広場集合',
-    level: 'beginner', minParticipants: 2, capacity: 20, organizerName: 'のぞみ',
+    level: 'beginner', minParticipants: 2, capacity: 20, organizerName: 'のぞみ', genderRule: 'female', genderlessOk: true,
     comment: '1時間で5kmほど。ペースは参加者に合わせます。費用なし。',
     participantNames: ['のぞみ'],
   },

@@ -41,7 +41,7 @@ export default function App() {
 /** 登録の確認が済むまで画面を出さない。未登録なら登録画面だけを出す */
 function Gate({ children }: { children: React.ReactNode }) {
   const { auth, profile, retry } = useAppStore()
-  if (auth === 'none') return <RegisterPage />
+  if (auth === 'none') return <RegisterPage initial={profile} />
   if (auth === 'offline' && !profile) {
     return (
       <div className="grid min-h-dvh place-items-center p-6 text-center">

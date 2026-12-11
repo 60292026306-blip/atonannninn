@@ -1,5 +1,5 @@
 // src/data/master.ts — レベル・状態・都道府県の表示名
-import type { Level, Status } from '../types'
+import type { Gender, GenderRule, Level, Status } from '../types'
 
 export const LEVELS: { id: Level; label: string }[] = [
   { id: 'beginner', label: '初心者歓迎' },
@@ -8,6 +8,27 @@ export const LEVELS: { id: Level; label: string }[] = [
   { id: 'competitive', label: '競技志向' },
 ]
 export const levelLabel = (l: Level) => LEVELS.find((x) => x.id === l)?.label ?? l
+
+/** 登録する性別（本人以外には表示しない） */
+export const GENDERS: { id: Gender; label: string }[] = [
+  { id: 'female', label: '女性' },
+  { id: 'male', label: '男性' },
+  { id: 'genderless', label: 'ジェンダーレス' },
+]
+
+/** 募集の対象 */
+export const GENDER_RULES: { id: GenderRule; label: string }[] = [
+  { id: 'any', label: 'だれでも' },
+  { id: 'female', label: '女性' },
+  { id: 'male', label: '男性' },
+]
+
+/** 「女性＋ジェンダーレス」のような短い表示。だれでもなら null */
+export function genderRuleLabel(rule: GenderRule, genderlessOk: boolean): string | null {
+  if (rule === 'any') return null
+  const base = rule === 'female' ? '女性' : '男性'
+  return genderlessOk ? `${base}＋ジェンダーレス` : `${base}のみ`
+}
 
 export const STATUS_LABEL: Record<Status, string> = {
   recruiting: '募集中',

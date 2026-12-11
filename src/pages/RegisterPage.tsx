@@ -1,9 +1,11 @@
 // src/pages/RegisterPage.tsx — 最初に開いたときのユーザー登録
 import { MapPin, ShieldCheck, UsersRound } from 'lucide-react'
+import type { Profile } from '../types'
 import { useAppStore } from '../store/AppStore'
 import ProfileForm from '../components/ProfileForm'
 
-export default function RegisterPage() {
+/** initial があるときは、前の登録に足りない項目（性別など）を埋めてもらう */
+export default function RegisterPage({ initial }: { initial: Profile | null }) {
   const { register } = useAppStore()
   return (
     <div className="min-h-dvh bg-chalk">
@@ -23,9 +25,11 @@ export default function RegisterPage() {
       </header>
       <main className="mx-auto -mt-8 max-w-xl px-4 pb-10">
         <div className="rounded-3xl border border-rule bg-paper p-4 shadow-[0_8px_0_-4px_var(--color-rule)] sm:p-6">
-          <h1 className="font-display text-xl">はじめに登録</h1>
-          <p className="mb-4 mt-1 text-sm text-muted">パスワードはいりません。この端末で使い続けられます。</p>
-          <ProfileForm initial={null} submitLabel="登録してはじめる" onSubmit={register} />
+          <h1 className="font-display text-xl">{initial ? '登録内容の確認' : 'はじめに登録'}</h1>
+          <p className="mb-4 mt-1 text-sm text-muted">
+            {initial ? '性別の項目が増えました。選んで保存してください。' : 'パスワードはいりません。この端末で使い続けられます。'}
+          </p>
+          <ProfileForm initial={initial} submitLabel={initial ? '保存してはじめる' : '登録してはじめる'} onSubmit={register} />
         </div>
       </main>
     </div>

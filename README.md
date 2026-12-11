@@ -7,8 +7,10 @@
 - 画面: React + TypeScript + Vite + Tailwind CSS
 - 配信: Cloudflare Workers（`worker/index.ts`。画面は `dist/`、`/api/*` は `worker/api.ts`）
 - データ: Cloudflare D1（共有DB）
-- 初回にユーザー登録（ニックネーム・都道府県・市町村）。パスワードはなく、端末ごとのランダムIDにひもづけます。
+- 初回にユーザー登録（ニックネーム・都道府県・市町村・性別。好きな種目とレベルは任意）。パスワードはなく、端末ごとのランダムIDにひもづけます。性別は本人以外には表示しません。
 - 見える募集は登録した市町村のものだけです（サーバー側で絞り込み）。
+- 募集ごとに参加できる人（だれでも／女性／男性。女性・男性ではジェンダーレスの人の歓迎も選べる）を決められます。
+- 市町村の一覧は [Geolonia japanese-addresses](https://github.com/geolonia/japanese-addresses)（CC BY 4.0）をもとに作成しています。
 
 ## 開発
 

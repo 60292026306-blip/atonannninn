@@ -3,20 +3,20 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppStore, type NewRecruitment } from '../store/AppStore'
 import { getSport, SPORTS } from '../data/sports'
-import { LEVELS } from '../data/master'
-import { CalendarClock, MapPin, MessageSquareText, ShieldCheck, Trophy, UsersRound } from 'lucide-react'
+import { GENDER_RULES, LEVELS } from '../data/master'
+import { CalendarClock, HeartHandshake, MapPin, MessageSquareText, ShieldCheck, Trophy, UsersRound } from 'lucide-react'
 import { LEVEL_ICON } from '../components/Tags'
 import type { ReactNode } from 'react'
 import { todayISO } from '../lib/date'
-import { LIMITS, validateRecruitment } from '../lib/validate'
-import type { Level } from '../types'
+import { genderAllows, LIMITS, validateRecruitment } from '../lib/validate'
+import type { GenderRule, Level } from '../types'
 
 type Form = Omit<NewRecruitment, 'level'> & { level: Level | '' }
 
 const first = SPORTS[0]
 const INITIAL: Form = {
   title: '', sportId: first.id, date: '', startTime: '', endTime: '',
-  place: '', level: '',
+  place: '', level: '', genderRule: 'any', genderlessOk: true,
   minParticipants: first.minParticipants, capacity: first.defaultCapacity, comment: '',
 }
 
@@ -24,7 +24,7 @@ export default function CreatePage() {
   const { profile, create } = useAppStore()
   const navigate = useNavigate()
   const [form, setForm] = useState<Form>(() => {
-    const sportId = profile?.favoriteSportId || first.id
+    const sportId = profile?.favoriteSportIds?.[0] || first.id
     return { ...INITIAL, sportId, ...sportDefaults(sportId) }
   })
   const [errors, setErrors] = useState<string[]>([])
@@ -36,6 +36,11 @@ export default function CreatePage() {
   const onSport = (sportId: string) => setForm((f) => ({ ...f, sportId, ...sportDefaults(sportId) }))
 
   const lateNight = form.startTime !== '' && form.startTime >= '21:00'
+
+  // 主催者も参加者なので、自分が入れない対象は選べない。ジェンダーレスの主催者は「歓迎」を外せない
+  const myGender = profile?.gender ?? ''
+  const ruleSelectable = (rule: GenderRule) => genderAllows(rule, true, myGender)
+  const genderlessLocked = myGender === 'genderless'
 
   const showErrors = (errs: string[]) => {
     setErrors(errs)
@@ -117,6 +122,40 @@ export default function CreatePage() {
           <Stepper id="cap" label="定員" value={form.capacity} onChange={(v) => set('capacity', v)} />
         </div>
         <p className="text-xs text-muted">{getSport(form.sportId)?.name}の目安：成立 {getSport(form.sportId)?.minParticipants}人／定員 {getSport(form.sportId)?.defaultCapacity}人</p>
+      </Section>
+
+      <Section icon={<HeartHandshake size={18} />} title="参加できる人">
+        <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="参加できる人">
+          {GENDER_RULES.map((g) => {
+            const on = form.genderRule === g.id
+            const ok = ruleSelectable(g.id)
+            return (
+              <button
+                key={g.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={!ok}
+                onClick={() => setForm((f) => ({ ...f, genderRule: g.id, genderlessOk: true }))}
+                className={`rounded-xl border-2 px-1 py-2.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-35 ${on ? 'border-pitch bg-pitch text-chalk' : 'border-rule bg-paper'}`}
+              >
+                {g.label}
+              </button>
+            )
+          })}
+        </div>
+        {form.genderRule !== 'any' && (
+          <label className="flex items-center gap-2.5 rounded-xl bg-chalk px-3 py-2.5 text-sm font-bold">
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-court"
+              checked={form.genderlessOk}
+              disabled={genderlessLocked}
+              onChange={(e) => set('genderlessOk', e.target.checked)}
+            />
+            ジェンダーレスの人も歓迎
+          </label>
+        )}
       </Section>
 
       <Section icon={<CalendarClock size={18} />} title="日時">

@@ -1,11 +1,11 @@
 // src/components/Tags.tsx — 種目・レベル・状態のラベル（アイコン＋短い言葉）と情報行
 import type { ReactNode } from 'react'
 import {
-  Ban, CheckCircle2, Dumbbell, Flag, Lock, Smile, Sprout, Trophy, UsersRound, type LucideIcon,
+  Ban, CheckCircle2, Dumbbell, Flag, HeartHandshake, Lock, Smile, Sprout, Trophy, UsersRound, type LucideIcon,
 } from 'lucide-react'
-import type { Level, Status } from '../types'
+import type { GenderRule, Level, Status } from '../types'
 import { getSport } from '../data/sports'
-import { levelLabel, STATUS_LABEL } from '../data/master'
+import { genderRuleLabel, levelLabel, STATUS_LABEL } from '../data/master'
 
 /** 種目の絵文字タイル（カードの左に大きく置く） */
 export function SportTile({ sportId, size = 'md' }: { sportId: string; size?: 'md' | 'lg' }) {
@@ -52,6 +52,19 @@ export function LevelTag({ level }: { level: Level }) {
     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${LEVEL_STYLE[level]}`}>
       <Icon aria-hidden size={14} strokeWidth={2.4} />
       {levelLabel(level)}
+    </span>
+  )
+}
+
+/** 参加できる人（だれでもの募集には出さない） */
+export function GenderTag({ rule, genderlessOk }: { rule: GenderRule; genderlessOk: boolean }) {
+  const label = genderRuleLabel(rule, genderlessOk)
+  if (!label) return null
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-pitch/30 bg-paper px-2 py-0.5 text-xs font-bold text-pitch">
+      <HeartHandshake aria-hidden size={14} strokeWidth={2.4} />
+      <span className="sr-only">参加できる人：</span>
+      {label}
     </span>
   )
 }

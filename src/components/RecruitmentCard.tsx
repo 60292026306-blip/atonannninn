@@ -5,7 +5,7 @@ import type { Recruitment } from '../types'
 import { displayStatus, remainingText } from '../lib/status'
 import { formatDateShort } from '../lib/date'
 import SlotMeter from './SlotMeter'
-import { InfoRow, LevelTag, SportTile, StatusTag } from './Tags'
+import { GenderTag, InfoRow, LevelTag, SportTile, StatusTag } from './Tags'
 
 const HEAD_COLOR: Record<string, string> = {
   recruiting: 'text-court',
@@ -44,6 +44,7 @@ export default function RecruitmentCard({ r, mine }: { r: Recruitment; mine?: '�
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         <LevelTag level={r.level} />
+        <GenderTag rule={r.genderRule} genderlessOk={r.genderlessOk} />
         {mine && <span className="rounded-full border border-pitch px-2 py-0.5 text-xs font-bold">{mine}</span>}
         {r.isSample && <span className="rounded-full border border-dashed border-muted px-2 py-0.5 text-xs text-muted">サンプル</span>}
       </div>

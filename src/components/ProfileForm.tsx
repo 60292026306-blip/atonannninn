@@ -1,14 +1,14 @@
 // src/components/ProfileForm.tsx — ユーザー登録・変更のフォーム（登録画面とマイページで共用）
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Building2, MapPin, UserRound } from 'lucide-react'
+import { MapPin, UserRound } from 'lucide-react'
 import type { Level, Profile } from '../types'
 import { SPORTS } from '../data/sports'
-import { LEVELS, PREFECTURES } from '../data/master'
-import { CITY_SUGGESTIONS } from '../data/cities'
+import { GENDERS, LEVELS, PREFECTURES } from '../data/master'
+import { MUNICIPALITIES } from '../data/municipalities'
 import { LIMITS, normalizeCity, validateUser } from '../lib/validate'
 import { LEVEL_ICON } from './Tags'
 
-const EMPTY: Profile = { name: '', prefecture: '', city: '', favoriteSportId: '', level: '' }
+const EMPTY: Profile = { name: '', prefecture: '', city: '', gender: '', favoriteSportIds: [], level: '' }
 
 interface Props {
   initial: Profile | null
@@ -19,7 +19,7 @@ interface Props {
 }
 
 export default function ProfileForm({ initial, submitLabel, onSubmit, warnRegionChange }: Props) {
-  const [p, setP] = useState<Profile>(initial ?? EMPTY)
+  const [p, setP] = useState<Profile>({ ...EMPTY, ...initial })
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -46,7 +46,16 @@ export default function ProfileForm({ initial, submitLabel, onSubmit, warnRegion
     setDone(true)
   }
 
-  const suggestions = CITY_SUGGESTIONS[p.prefecture] ?? []
+  const cities = MUNICIPALITIES[p.prefecture] ?? []
+
+  // 都道府県を変えたら、その県にない市町村は選び直してもらう
+  const onPrefecture = (prefecture: string) => {
+    setP((x) => ({ ...x, prefecture, city: MUNICIPALITIES[prefecture]?.includes(x.city) ? x.city : '' }))
+    setDone(false)
+  }
+
+  const toggleSport = (id: string) =>
+    set('favoriteSportIds', p.favoriteSportIds.includes(id) ? p.favoriteSportIds.filter((x) => x !== id) : [...p.favoriteSportIds, id])
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
@@ -70,25 +79,20 @@ export default function ProfileForm({ initial, submitLabel, onSubmit, warnRegion
 
       <Field icon={<MapPin size={18} />} label="住んでいる地域" htmlFor="pf-pref" hint="この市町村の募集だけが表示されます">
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
-          <select id="pf-pref" className="field" value={p.prefecture} onChange={(e) => set('prefecture', e.target.value)}>
+          <select id="pf-pref" className="field" value={p.prefecture} onChange={(e) => onPrefecture(e.target.value)}>
             <option value="">都道府県</option>
             {PREFECTURES.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
-          <div className="relative">
-            <Building2 aria-hidden size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input
-              aria-label="市町村"
-              className="field pl-10"
-              list="pf-city-list"
-              placeholder="例：宮崎市"
-              maxLength={20}
-              value={p.city}
-              onChange={(e) => set('city', e.target.value)}
-            />
-            <datalist id="pf-city-list">
-              {suggestions.map((c) => <option key={c} value={c} />)}
-            </datalist>
-          </div>
+          <select
+            aria-label="市町村"
+            className="field disabled:opacity-50"
+            disabled={!p.prefecture}
+            value={p.city}
+            onChange={(e) => set('city', e.target.value)}
+          >
+            <option value="">{p.prefecture ? '市町村' : '← 先に都道府県'}</option>
+            {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
         </div>
       </Field>
 
@@ -99,16 +103,38 @@ export default function ProfileForm({ initial, submitLabel, onSubmit, warnRegion
       )}
 
       <fieldset>
-        <legend className="label">好きな種目（任意）</legend>
+        <legend className="label">性別</legend>
+        <div className="grid grid-cols-[1fr_1fr_1.5fr] gap-1.5" role="radiogroup" aria-label="性別">
+          {GENDERS.map((g) => {
+            const on = p.gender === g.id
+            return (
+              <button
+                key={g.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => set('gender', g.id)}
+                className={`whitespace-nowrap rounded-xl border-2 px-1 py-2.5 text-sm font-bold ${on ? 'border-pitch bg-pitch text-chalk' : 'border-rule bg-paper'}`}
+              >
+                {g.label}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-1 text-xs text-muted">他の人には表示されません。「女性」「男性」の募集に参加できるかの判定にだけ使います</p>
+      </fieldset>
+
+      <fieldset>
+        <legend className="label">好きな種目（任意・いくつでも）</legend>
         <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9">
           {SPORTS.map((s) => {
-            const on = p.favoriteSportId === s.id
+            const on = p.favoriteSportIds.includes(s.id)
             return (
               <button
                 key={s.id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => set('favoriteSportId', on ? '' : s.id)}
+                onClick={() => toggleSport(s.id)}
                 className={`flex flex-col items-center rounded-xl border-2 px-1 py-1.5 ${on ? 'border-pitch bg-ball/40' : 'border-rule bg-paper'}`}
               >
                 <span aria-hidden className="text-2xl leading-none">{s.emoji}</span>

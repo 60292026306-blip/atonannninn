@@ -9,7 +9,8 @@ import { getSport } from '../data/sports'
 import { canJoin, displayStatus, remainingText, subText } from '../lib/status'
 import { formatDate, formatTimeRange } from '../lib/date'
 import SlotMeter from '../components/SlotMeter'
-import { LevelTag, SportTile, StatusTag } from '../components/Tags'
+import { GenderTag, LevelTag, SportTile, StatusTag } from '../components/Tags'
+import { genderAllows } from '../lib/validate'
 
 export default function DetailPage() {
   const { id = '' } = useParams()
@@ -97,6 +98,7 @@ export default function DetailPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusTag status={status} />
               <LevelTag level={r.level} />
+              <GenderTag rule={r.genderRule} genderlessOk={r.genderlessOk} />
             </div>
             <h1 className="mt-1 text-xl font-bold leading-snug break-words sm:text-2xl">{r.title}</h1>
           </div>
@@ -157,6 +159,10 @@ export default function DetailPage() {
               className="w-full rounded-full border-2 border-pitch px-5 py-3 font-bold hover:bg-chalk"
             >
               参加をキャンセルする
+            </button>
+          ) : canJoin(r) && !genderAllows(r.genderRule, r.genderlessOk, profile?.gender ?? '') ? (
+            <button type="button" disabled className="w-full cursor-not-allowed rounded-full bg-rule px-5 py-3 font-bold text-muted">
+              参加できる人の条件に合いません
             </button>
           ) : canJoin(r) ? (
             <>

@@ -1,7 +1,8 @@
 // src/lib/validate.ts — 募集・表示名の入力チェック（画面とサーバーの両方で使う）
-import type { Level } from '../types'
+import type { Gender, GenderRule, Level } from '../types'
 import { SPORTS } from '../data/sports'
-import { LEVELS, PREFECTURES } from '../data/master'
+import { GENDERS, GENDER_RULES, LEVELS, PREFECTURES } from '../data/master'
+import { MUNICIPALITIES } from '../data/municipalities'
 
 export interface RecruitmentInput {
   title: string
@@ -13,6 +14,8 @@ export interface RecruitmentInput {
   city: string
   place: string
   level: Level | ''
+  genderRule: GenderRule
+  genderlessOk: boolean
   minParticipants: number
   capacity: number
   comment: string
@@ -41,6 +44,8 @@ export function validateRecruitment(f: RecruitmentInput, today: string): string[
   else if (f.title.trim().length > LIMITS.title) e.push(`タイトルは${LIMITS.title}文字以内にしてください。`)
   if (!SPORTS.some((s) => s.id === f.sportId)) e.push('種目を選んでください。')
   if (!LEVELS.some((l) => l.id === f.level)) e.push('レベルを選んでください。')
+  if (!GENDER_RULES.some((g) => g.id === f.genderRule)) e.push('参加できる人を選んでください。')
+  if (typeof f.genderlessOk !== 'boolean') e.push('ジェンダーレスの人の参加を選んでください。')
   if (!DATE_RE.test(str(f.date))) e.push('開催日を選んでください。')
   else if (f.date < today) e.push('開催日は今日以降にしてください。')
   if (!TIME_RE.test(str(f.startTime))) e.push('開始時刻を入れてください。')
@@ -68,11 +73,24 @@ export function todayJST(now = new Date()): string {
 /** 市町村名をそろえる（空白を取り除く）。「宮崎市」「三股町」「西米良村」「中央区」の形にする */
 export const normalizeCity = (v: string) => v.replace(/[\s　]+/g, '')
 
+/**
+ * 性別による参加条件。だれでも／同じ性別／ジェンダーレス歓迎のときに参加できる。
+ * ジェンダーレスの人は「だれでも」と「ジェンダーレス歓迎」の募集に参加できる。
+ */
+export function genderAllows(rule: GenderRule, genderlessOk: boolean, gender: Gender | ''): boolean {
+  if (rule === 'any') return true
+  if (gender === 'genderless') return genderlessOk
+  return gender === rule
+}
+
+export const MAX_FAVORITES = SPORTS.length
+
 export interface UserInput {
   name: string
   prefecture: string
   city: string
-  favoriteSportId: string
+  gender: Gender | ''
+  favoriteSportIds: string[]
   level: Level | ''
 }
 
@@ -82,9 +100,12 @@ export function validateUser(u: UserInput): string[] {
   if (nameErr) e.push(nameErr)
   if (!PREFECTURES.includes(u.prefecture)) e.push('都道府県を選んでください。')
   const city = normalizeCity(typeof u.city === 'string' ? u.city : '')
-  if (!city) e.push('市町村を入れてください。')
-  else if (!/^[^0-9０-９]{1,18}[市区町村]$/.test(city)) e.push('市町村は「宮崎市」「三股町」のように、市・区・町・村まで入れてください。')
-  if (u.favoriteSportId && !SPORTS.some((s) => s.id === u.favoriteSportId)) e.push('好きな種目が正しくありません。')
+  if (!city) e.push('市町村を選んでください。')
+  else if (PREFECTURES.includes(u.prefecture) && !MUNICIPALITIES[u.prefecture]?.includes(city)) e.push('市町村を一覧から選んでください。')
+  if (!GENDERS.some((g) => g.id === u.gender)) e.push('性別を選んでください。')
+  const favs = u.favoriteSportIds
+  if (!Array.isArray(favs) || favs.length > MAX_FAVORITES || favs.some((id) => !SPORTS.some((s) => s.id === id)))
+    e.push('好きな種目が正しくありません。')
   if (u.level && !LEVELS.some((l) => l.id === u.level)) e.push('レベルが正しくありません。')
   return e
 }
